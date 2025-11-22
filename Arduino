@@ -1,0 +1,59 @@
+#include <WiFi.h>
+#include <PubSubClient.h>
+
+const char* ssid = "SEU_WIFI";
+const char* password = "SENHA_WIFI";
+const char* mqtt_server = "BROKER_MQTT";
+
+WiFiClient espClient;
+PubSubClient client(espClient);
+
+int pinoSensor = 34;
+int pinoLed = 14;
+
+void setup_wifi() {
+  WiFi.begin(ssid, password);
+  while (WiFi.status() != WL_CONNECTED) delay(500);
+}
+
+void callback(char* topic, byte* message, unsigned int length) {
+  String comando = "";
+  for(int i=0; i<length; i++) comando += (char)message[i];
+
+  if (comando == "ON") digitalWrite(pinoLed, HIGH);
+  if (comando == "OFF") digitalWrite(pinoLed, LOW);
+}
+
+void reconnect() {
+  while (!client.connected()) {
+    client.connect("ESP32Client");
+    client.subscribe("sensor/led/cmd");
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(pinoLed, OUTPUT);
+  
+  setup_wifi();
+  client.setServer(mqtt_server, 1883);
+  client.setCallback(callback);
+}
+
+void loop() {
+  if (!client.connected()) reconnect();
+  client.loop();
+
+  int valor = analogRead(pinoSensor);
+
+  String estado;
+  if (valor < 1500) estado = "Boa";
+  else if (valor < 2500) estado = "Moderada";
+  else estado = "Ruim";
+
+  client.publish("sensor/ar/valor", String(valor).c_str());
+  client.publish("sensor/ar/estado", estado.c_str());
+  client.publish("sensor/led/status", digitalRead(pinoLed) ? "ON" : "OFF");
+
+  delay(1000);
+}
